@@ -216,7 +216,7 @@ function SuggestedTab({ plates, onBuildFrom, onLog, logging, menuSource }: any) 
     <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
       {menuSource === "sample" && (
         <AppText variant="caption" style={{ marginBottom: spacing.md }}>
-          Showing a sample menu right now — not today's live Aggie Dining feed.
+          Showing a sample menu right now — not today&apos;s live Aggie Dining feed.
         </AppText>
       )}
       {plates.length === 0 ? (
@@ -315,7 +315,7 @@ function ChatTab({ hall, period, onAddToPlate }: { hall: Hall; period: Period; o
       <ScrollView ref={scrollRef} contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
         {messages.length === 0 && (
           <AppText variant="body">
-            Tell me what you're in the mood for — "something filling with chicken" or "no dairy" — and I'll pull from today's real menu.
+            Tell me what you&apos;re in the mood for — &quot;something filling with chicken&quot; or &quot;no dairy&quot; — and I&apos;ll pull from today&apos;s real menu.
           </AppText>
         )}
         {messages.map((m) => (

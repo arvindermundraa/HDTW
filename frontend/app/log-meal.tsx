@@ -281,7 +281,7 @@ export default function LogMeal() {
             testID="meal-name"
           />
           <AppText variant="caption" style={{ marginTop: spacing.xs }}>
-            Describe what you ate and we'll suggest categories below — or just tap them yourself.
+            Describe what you ate and we&apos;ll suggest categories below — or just tap them yourself.
           </AppText>
           {allergyFlag && (
             <Card style={{ marginTop: spacing.md, backgroundColor: colors.surfaceTertiary }} testID="allergy-flag-notice">
@@ -361,7 +361,7 @@ export default function LogMeal() {
           <AppText variant="body" style={{ marginBottom: spacing.lg }}>
             How many minutes of moderate activity today? Aim for 150 min/week — even walking counts.
           </AppText>
-          <Stepper value={minutes} onChange={(v) => setMinutes(Math.max(0, v))} step={5} suffix="min" testID="move" />
+          <Stepper value={minutes} onChange={(v: number) => setMinutes(Math.max(0, v))} step={5} suffix="min" testID="move" />
           <View style={{ height: spacing.xl }} />
           <Button title={saving ? "Saving…" : "Save activity"} onPress={saveMove} loading={saving} testID="save-move" />
         </ScrollView>
@@ -378,7 +378,7 @@ export default function LogMeal() {
           <AppText variant="body" style={{ marginTop: spacing.lg, marginBottom: spacing.lg }}>
             About how many hours did you sleep last night?
           </AppText>
-          <Stepper value={hours} onChange={(v) => setHours(Math.max(0, Math.round(v * 2) / 2))} step={0.5} suffix="hrs" testID="rest" />
+          <Stepper value={hours} onChange={(v: number) => setHours(Math.max(0, Math.round(v * 2) / 2))} step={0.5} suffix="hrs" testID="rest" />
           <Pressable onPress={() => setAddTimes(!addTimes)} style={styles.addTimes} testID="rest-add-times">
             <Feather name={addTimes ? "minus-circle" : "plus-circle"} size={16} color={colors.brandPrimary} />
             <AppText variant="label" color={colors.brandPrimary} style={{ fontSize: 13 }}>

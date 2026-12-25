@@ -282,7 +282,7 @@ export default function Settings() {
                   Your avatar
                 </AppText>
                 <AppText variant="caption" style={{ marginTop: 4 }}>
-                  Change your avatar's skin tone, hair, face, glasses, outfit and background any time.
+                  Change your avatar&apos;s skin tone, hair, face, glasses, outfit and background any time.
                 </AppText>
               </View>
               <Feather name="chevron-right" size={20} color={colors.muted} />
@@ -371,7 +371,7 @@ export default function Settings() {
 
         {permissionDenied && (
           <Card style={{ marginTop: spacing.md, backgroundColor: colors.surfaceTertiary }}>
-            <AppText variant="body">Notifications are off for this app, so gentle nudges can't be scheduled.</AppText>
+            <AppText variant="body">Notifications are off for this app, so gentle nudges can&apos;t be scheduled.</AppText>
             <Button title="Open Settings" variant="secondary" onPress={() => Linking.openSettings()} style={{ marginTop: spacing.md }} testID="open-notif-settings" />
           </Card>
         )}

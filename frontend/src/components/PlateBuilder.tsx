@@ -7,6 +7,7 @@ import Animated, {
   withTiming,
   measure,
   runOnJS,
+  type AnimatedRef,
 } from "react-native-reanimated";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { Feather } from "@expo/vector-icons";
@@ -37,7 +38,7 @@ export function DraggableChip({
   testID,
 }: {
   ingredient: Ingredient;
-  plateRef: React.RefObject<any>;
+  plateRef: AnimatedRef<any>;
   onAdd: (id: string) => void;
   disabled?: boolean;
   reducedMotion?: boolean;
@@ -115,7 +116,7 @@ export function PlateZone({
   onRemove,
   emptyLabel,
 }: {
-  plateRef: React.RefObject<any>;
+  plateRef: AnimatedRef<any>;
   items: Ingredient[];
   onRemove: (id: string) => void;
   emptyLabel: string;

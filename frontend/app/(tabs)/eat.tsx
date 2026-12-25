@@ -287,7 +287,7 @@ export default function Eat() {
             </View>
             {area ? (
               <AppText variant="caption" color={colors.onSurfaceSecondary} style={{ paddingHorizontal: spacing.sm, paddingTop: 2 }}>
-                {area.label} is your current focus, so it's shown above instead of listed here.
+                {area.label} is your current focus, so it&apos;s shown above instead of listed here.
               </AppText>
             ) : null}
           </View>

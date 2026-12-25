@@ -50,7 +50,7 @@ export default function WeeklyStory() {
         </View>
       ) : chapters.length === 0 ? (
         <View style={styles.loading}>
-          <AppText variant="body">Your week in review will be here once there's something to look back on.</AppText>
+          <AppText variant="body">Your week in review will be here once there&apos;s something to look back on.</AppText>
         </View>
       ) : (
         <>
