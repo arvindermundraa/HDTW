@@ -38,6 +38,21 @@ Then press `w` to open in your browser.
 ## Important Configuration
 
 ### Before First Run
+On a fresh clone, install the dependencies and create the two `.env` files:
+```bash
+cd backend
+python3.12 -m venv venv
+source venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env
+
+cd ../frontend
+yarn install --frozen-lockfile
+cp .env.example .env
+```
+
+`frontend/.env` tells the web app where the backend is; without it, sign-in fails.
+
 Edit `backend/.env` and update:
 - `JWT_SECRET` - Set a secure random string
 - `TAMUS_KEY_ENCRYPTION_SECRET` - Set a secure random string
@@ -72,10 +87,15 @@ The suite registers many users, so run it against a separate server with rate li
 ```bash
 cd backend
 source venv/bin/activate
-RATE_LIMIT_ENABLED=false DB_NAME=llhs_pytest_$(date +%s) uvicorn server:app --port 8011 &
+export RATE_LIMIT_ENABLED=false ALLOWED_EMAIL_DOMAIN=example.com DB_NAME=llhs_pytest_$(date +%s)
+MENU_CHALLENGE_ENABLED=true uvicorn server:app --port 8011 &
 export $(grep '^RESEARCH_API_KEY' .env)
-RATE_LIMIT_ENABLED=false EXPO_PUBLIC_BACKEND_URL=http://localhost:8011 python -m pytest tests/ -n 0
+EXPO_PUBLIC_BACKEND_URL=http://localhost:8011 python -m pytest tests/ -n 0
 ```
+Set `RESEARCH_API_KEY` in `.env` first, or the researcher import tests are skipped.
+
+Unit tests alone (no server needed): `python -m pytest tests --ignore=tests/backend_test.py`
+
 HEI-2020 scoring unit tests alone (no server needed): `python -m pytest tests/test_hei2020_scoring.py -n 0`
 
 ### Research admin (ASA24 upload)

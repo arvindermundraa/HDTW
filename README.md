@@ -164,14 +164,15 @@ Added 2026-09-24 (see [`docs/CHANGELOG-2026-09-24.md`](docs/CHANGELOG-2026-09-24
 
 ```bash
 cd backend && source venv/bin/activate
-RATE_LIMIT_ENABLED=false MONGO_URL=mongodb://localhost:27017 DB_NAME=llhs_pytest_$(date +%s) uvicorn server:app --port 8011 &
+export RATE_LIMIT_ENABLED=false ALLOWED_EMAIL_DOMAIN=example.com DB_NAME=llhs_pytest_$(date +%s)
+MENU_CHALLENGE_ENABLED=true uvicorn server:app --port 8011 &
 export $(grep '^RESEARCH_API_KEY' .env)
-RATE_LIMIT_ENABLED=false EXPO_PUBLIC_BACKEND_URL=http://localhost:8011 python -m pytest tests/ -n 0
+EXPO_PUBLIC_BACKEND_URL=http://localhost:8011 python -m pytest tests/ -n 0
 ```
 
 **Unit tests (no server needed)** — `cd backend && python -m pytest tests -n 0 -q --ignore=tests/backend_test.py`: 294 passed on 2026-10-26 (HEI scoring, recall schedule, ASA24 accounts, sign-up and password-reset codes, study time zone, daily challenge, coach, avatar, games content, My Path, and — new that day — `test_dining_scraper.py` against the captured live apiv4 shape, `test_twin_habits.py`, `test_twin_suggest.py` and `test_from_your_meals.py` for 2.19, including the two worked examples the feature was built for, allergy/dislike/kitchen suppression, the try_swap authorization gap, and a guardrail pass over every swap text; `test_twin_llm.py` and `test_twin_engines.py` for the AI engine — hallucinated regulars, swaps and menu items dropped, grounding by whole words, the engine switch, cache invalidation on taps/allergies/menus, fallback and retry, and the staff comparison endpoints). `tests/conftest.py` stubs the live-menu lookup for the whole suite, so no unit test ever reaches the dining API. **549 passed on 2026-11-11** after the behavioral twin (2.20): `test_twin_patterns.py`, `test_twin_recommend.py` (including a guardrail and digit check over every library text) and `test_twin_api.py` (every `/twin` endpoint, `try_step`, wearable day sync, researcher evaluation).
 
-⚠ `backend_test.py` predates the removal of the old `/auth/register` endpoint (sign-up is now `/auth/signup/start` + `/auth/signup` with an emailed code) and still creates its test users through it, so it needs updating before it can run again.
+⚠ `backend_test.py` creates its users through the current emailed-code sign-up again, but 7 of its tests still fail and need a study-team decision: 6 expect the earlier rule of choosing up to three HEI components as focus areas (it is now one of eight areas), and `test_guardrail_layer_functions_directly` expects "watching your intake" and similar phrases to be blocked, which the current guardrail list doesn't do.
 
 Last full run of `backend_test.py` (2026-09-24): **155 passed, 2 skipped** (the real-TAMU-key test and the rate-limit test, which skips when limiting is off). A real TAMU key was also exercised by hand that day — connection test, coach, text/photo meal categorization and dining chat all returned live replies.
 

@@ -23,12 +23,17 @@ import io
 import re
 import base64
 import uuid
+import sys
 import pytest
 import requests
 from PIL import Image, ImageDraw
+from pymongo import MongoClient
 
 from pathlib import Path
 from dotenv import load_dotenv
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import signup  # noqa: E402
 # The original CI container keeps the backend URL in /app/frontend/.env;
 # locally, fall back to this repo's frontend/.env, then to an explicit
 # EXPO_PUBLIC_BACKEND_URL env var (which always wins — load_dotenv never
@@ -41,8 +46,31 @@ API = f"{BASE_URL}/api"
 RATE_LIMIT_ENABLED = os.environ.get("RATE_LIMIT_ENABLED", "true").strip().lower() not in ("0", "false", "no", "off")
 
 
+# Same MONGO_URL, DB_NAME and JWT_SECRET as the server under test (exported, or
+# from backend/.env): _sign_up needs them because codes are stored hashed.
+load_dotenv(Path(__file__).resolve().parents[1] / ".env")
+SIGNUP_CODE = "123456"
+
+
+def _server_db():
+    return MongoClient(os.environ["MONGO_URL"])[os.environ["DB_NAME"]]
+
+
 def _rand_email():
     return f"test_{uuid.uuid4().hex[:8]}@example.com"
+
+
+def _sign_up(s, email, password, name):
+    """Create an account through the real two-step flow. The emailed code is
+    random, so its stored hash is swapped for a known code's before finishing.
+    The server must run with ALLOWED_EMAIL_DOMAIN=example.com."""
+    r = s.post(f"{API}/auth/signup/start", json={"email": email})
+    if r.status_code != 200:
+        return r
+    code_hash = signup.hash_code(email, SIGNUP_CODE, os.environ.get("JWT_SECRET", "dev-secret"))
+    _server_db().signup_codes.update_one({"email": email}, {"$set": {"code_hash": code_hash}})
+    return s.post(f"{API}/auth/signup",
+                  json={"email": email, "password": password, "name": name, "code": SIGNUP_CODE})
 
 
 @pytest.fixture(scope="session")
@@ -67,7 +95,7 @@ _MINIMAL_PROFILE_ANSWERS = {
 def _register(s, name="Test User", extra_profile=None):
     email = _rand_email()
     pw = "Passw0rd!"
-    r = s.post(f"{API}/auth/register", json={"email": email, "password": pw, "name": name})
+    r = _sign_up(s, email, pw, name)
     assert r.status_code == 200, r.text
     tok = r.json()["token"]
     headers = {"Authorization": f"Bearer {tok}"}
@@ -86,15 +114,13 @@ def new_user(s):
 # ---------- Auth ----------
 class TestAuth:
     def test_register(self, s):
-        r = s.post(f"{API}/auth/register",
-                   json={"email": _rand_email(), "password": "Passw0rd!", "name": "Alice"})
+        r = _sign_up(s, _rand_email(), "Passw0rd!", "Alice")
         assert r.status_code == 200
         d = r.json()
         assert "token" in d and d["user"]["onboarded"] is False
 
     def test_duplicate_register(self, s, new_user):
-        r = s.post(f"{API}/auth/register",
-                   json={"email": new_user["email"], "password": "x123456", "name": "dup"})
+        r = _sign_up(s, new_user["email"], "x123456", "dup")
         assert r.status_code == 409
 
     def test_login_and_me(self, s, new_user):
@@ -129,7 +155,7 @@ class TestOnboardingProfileSurvey:
 
     def test_missing_required_answers_rejected(self, s):
         email = _rand_email()
-        r = s.post(f"{API}/auth/register", json={"email": email, "password": "Passw0rd!", "name": "Incomplete"})
+        r = _sign_up(s, email, "Passw0rd!", "Incomplete")
         headers = {"Authorization": f"Bearer {r.json()['token']}"}
         partial = {"age": 21}  # deliberately omits other required questions
         r2 = s.post(f"{API}/onboarding/profile-survey", json={"answers": partial}, headers=headers)
@@ -137,7 +163,7 @@ class TestOnboardingProfileSurvey:
 
     def test_invalid_option_rejected(self, s):
         email = _rand_email()
-        r = s.post(f"{API}/auth/register", json={"email": email, "password": "Passw0rd!", "name": "BadOption"})
+        r = _sign_up(s, email, "Passw0rd!", "BadOption")
         headers = {"Authorization": f"Bearer {r.json()['token']}"}
         bad = {**_MINIMAL_PROFILE_ANSWERS, "gender": "not_a_real_option"}
         r2 = s.post(f"{API}/onboarding/profile-survey", json={"answers": bad}, headers=headers)
@@ -147,7 +173,7 @@ class TestOnboardingProfileSurvey:
         # kitchen_access="none" hides kitchen_shared_count/appliances/cookware
         # entirely per the skip-logic rule — submitting without them must pass.
         email = _rand_email()
-        r = s.post(f"{API}/auth/register", json={"email": email, "password": "Passw0rd!", "name": "NoKitchen"})
+        r = _sign_up(s, email, "Passw0rd!", "NoKitchen")
         headers = {"Authorization": f"Bearer {r.json()['token']}"}
         r2 = s.post(f"{API}/onboarding/profile-survey",
                     json={"answers": {**_MINIMAL_PROFILE_ANSWERS, "kitchen_access": "none"}}, headers=headers)
@@ -162,7 +188,7 @@ class TestOnboardingProfileSurvey:
         # Safety-relevant field per the review notes — vegetarian selection
         # should translate into suppression terms used downstream.
         email = _rand_email()
-        r = s.post(f"{API}/auth/register", json={"email": email, "password": "Passw0rd!", "name": "VegTest"})
+        r = _sign_up(s, email, "Passw0rd!", "VegTest")
         headers = {"Authorization": f"Bearer {r.json()['token']}"}
         answers = {**_MINIMAL_PROFILE_ANSWERS, "dietary_restrictions": ["vegetarian"]}
         r2 = s.post(f"{API}/onboarding/profile-survey", json={"answers": answers}, headers=headers)
@@ -225,8 +251,7 @@ class TestMealsAndSafety:
 
     def test_safety_layer_triggers_on_3_skipped(self, s):
         email = _rand_email()
-        reg = s.post(f"{API}/auth/register",
-                     json={"email": email, "password": "Passw0rd!", "name": "Skip"}).json()
+        reg = _sign_up(s, email, "Passw0rd!", "Skip").json()
         h = {"Authorization": f"Bearer {reg['token']}"}
         s.post(f"{API}/onboarding/profile-survey", json={"answers": _MINIMAL_PROFILE_ANSWERS}, headers=h)
         checkin = None
@@ -536,7 +561,7 @@ class TestChatActions:
         written — same pattern as test_guardrail_layer_functions_directly."""
         import server
 
-        visible, action = server._parse_chat_action(
+        visible, action, _ = server._parse_chat_action(
             'Nice, that sounds balanced!\nACTION_JSON: {"type": "log_meal", '
             '"payload": {"name": "chicken salad", "categories": ["vegetables", "other_protein"], '
             '"meal_type": "lunch"}}'
@@ -547,13 +572,13 @@ class TestChatActions:
         assert "summary" in action and isinstance(action["summary"], str) and action["summary"]
 
         # A message with no logging/edit intent must never produce an action.
-        visible2, action2 = server._parse_chat_action("Sure, fiber helps with fullness and digestion.")
+        visible2, action2, _ = server._parse_chat_action("Sure, fiber helps with fullness and digestion.")
         assert action2 is None
         assert visible2 == "Sure, fiber helps with fullness and digestion."
 
         # An unknown/hallucinated action type is dropped, never surfaced —
         # but the raw JSON line is still stripped so it never leaks as text.
-        visible3, action3 = server._parse_chat_action(
+        visible3, action3, _ = server._parse_chat_action(
             'Sure!\nACTION_JSON: {"type": "delete_my_account", "payload": {}}'
         )
         assert action3 is None
@@ -561,7 +586,7 @@ class TestChatActions:
 
         # An invalid payload for a real action type (bad category id) is
         # also dropped, not passed through half-validated.
-        visible4, action4 = server._parse_chat_action(
+        visible4, action4, _ = server._parse_chat_action(
             'Got it.\nACTION_JSON: {"type": "log_meal", "payload": {"name": "x", '
             '"categories": ["not_a_real_category"]}}'
         )
@@ -572,7 +597,7 @@ class TestChatActions:
         # in the payload is simply ignored, and _internal_log_sleep forces
         # source="manual" again on top of that (tested at the HTTP layer
         # below).
-        visible5, action5 = server._parse_chat_action(
+        visible5, action5, _ = server._parse_chat_action(
             'Logged.\nACTION_JSON: {"type": "log_sleep", "payload": {"hours": 7.5, "source": "wearable"}}'
         )
         assert action5["payload"].get("source") != "wearable"
@@ -589,7 +614,7 @@ class TestChatActions:
 
     def test_confirm_action_log_meal_activity_and_sleep(self, s):
         # One registration covering three action types — logging in a
-        # rate-limited (5/hour) /auth/register world is itself the resource
+        # rate-limited (5/hour) sign-up world is itself the resource
         # to be economical with, same as every other multi-assertion test
         # in this file that shares one registered user across related checks.
         user = _register(s, name="ChatActionMealActivitySleep")
@@ -1039,7 +1064,7 @@ class TestAllergyAwareSuppression:
 class TestSecurityFixes:
     def test_logout_revokes_token(self, s):
         email = _rand_email()
-        r = s.post(f"{API}/auth/register", json={"email": email, "password": "Passw0rd!", "name": "LogoutTest"})
+        r = _sign_up(s, email, "Passw0rd!", "LogoutTest")
         token = r.json()["token"]
         headers = {"Authorization": f"Bearer {token}"}
         r1 = s.get(f"{API}/auth/me", headers=headers)
@@ -1277,7 +1302,7 @@ class TestMealBuilding:
         mandatory-key path before ever reaching the guardrail, and
         safety_checkin stays None. The key must still always be present."""
         email = _rand_email()
-        r = s.post(f"{API}/auth/register", json={"email": email, "password": "Passw0rd!", "name": "GuardrailTest"})
+        r = _sign_up(s, email, "Passw0rd!", "GuardrailTest")
         headers = {"Authorization": f"Bearer {r.json()['token']}"}
         resp = s.post(
             f"{API}/dining/chat-build-meal",
@@ -1309,7 +1334,7 @@ class TestMealBuilding:
 
 # ---------- Survey validation: number ranges, exclusive options, skip logic ----------
 def _fresh_headers(s, name="Fresh"):
-    r = s.post(f"{API}/auth/register", json={"email": _rand_email(), "password": "Passw0rd!", "name": name})
+    r = _sign_up(s, _rand_email(), "Passw0rd!", name)
     assert r.status_code == 200, r.text
     return {"Authorization": f"Bearer {r.json()['token']}"}
 
@@ -1506,9 +1531,11 @@ class TestCohortExcludesTestAccounts:
         assert cohort["your_contribution"] == 1  # still sees their own contribution
 
         # A non-test email does count toward "people alongside you".
-        r2 = s.post(f"{API}/auth/register", json={"email": f"real_{uuid.uuid4().hex[:8]}@llhs-pytest.org",
-                                                   "password": "Passw0rd!", "name": "RealParticipant"})
+        real_email = _rand_email()
+        r2 = _sign_up(s, real_email, "Passw0rd!", "RealParticipant")
         assert r2.status_code == 200
+        _server_db().users.update_one({"email": real_email},
+                                      {"$set": {"email": f"real_{uuid.uuid4().hex[:8]}@llhs-pytest.org"}})
         assert self._people(s, watcher["headers"]) == people_before + 1
 
         # Staff can flag it as a test account afterwards — which also stops
