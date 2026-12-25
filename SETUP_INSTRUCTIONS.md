@@ -31,7 +31,21 @@ mkdir -p ~/data/db
 ```
 
 ### 2. Configure Environment Variables
-Edit the `.env` file in the `backend` directory:
+On a fresh clone, first install the dependencies and create the two `.env` files:
+
+```bash
+cd backend
+python3.12 -m venv venv
+source venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env
+
+cd ../frontend
+yarn install --frozen-lockfile
+cp .env.example .env
+```
+
+Then edit the `.env` file in the `backend` directory:
 
 ```bash
 cd backend
@@ -81,10 +95,10 @@ After `yarn start`, you can:
 ```bash
 cd backend
 source venv/bin/activate
-pytest -v
+pytest -v --ignore=tests/backend_test.py
 ```
 
-Note: Some tests require `RESEARCH_API_KEY` to be set in the environment.
+`tests/backend_test.py` needs a running test server: see "Run Backend Tests" in `QUICK_START.md`.
 
 ---
 
