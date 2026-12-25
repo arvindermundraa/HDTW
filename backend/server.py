@@ -5598,10 +5598,12 @@ async def _guard_text(user: dict, endpoint: str, text: Any, fallback: str, *, st
 
 
 async def _guard_list(user: dict, endpoint: str, items: Any, *, strict: bool = False) -> List[str]:
-    """Keeps only string items that pass the guardrail."""
+    """Keeps only string items that pass the guardrail. ``_guard_text``
+    returns replacement copy for a blocked item, so an item passed only if
+    it came back unchanged."""
     out = []
     for it in items if isinstance(items, list) else []:
-        if isinstance(it, str) and it.strip() and await _guard_text(user, endpoint, it, "", strict=strict) :
+        if isinstance(it, str) and it.strip() and await _guard_text(user, endpoint, it, "", strict=strict) == it:
             out.append(it)
     return out
 
@@ -5783,11 +5785,12 @@ async def review_sbisa_plate(request: Request, body: SbisaReviewIn, user: dict =
         strict=True,
     )
     strengths = await _guard_list(user, "review-plate", data.get("strengths", []), strict=True)
+    salty_items = await _guard_list(user, "review-plate", data.get("salty_processed_items"), strict=True)
     return {
         "has_produce": bool(data.get("has_produce", False)),
         "has_whole_grains": bool(data.get("has_whole_grains", False)),
         "has_protein": bool(data.get("has_protein", False)),
-        "salty_processed_items": data.get("salty_processed_items", []),
+        "salty_processed_items": salty_items,
         "balanced": bool(data.get("balanced", False)),
         "strengths": strengths,
         "suggestions": suggestions,
@@ -7447,6 +7450,14 @@ async def chat(request: Request, body: ChatIn, user: dict = Depends(current_user
         })
         await check_guardrail_block_pattern(user["id"])
         answer, citations, pending_action = _fallback_for_violation(violation, _SAFE_FALLBACK_REPLY), [], None
+    if pending_action and pending_action["type"] == "log_meal":
+        # The meal name is the only free text on a card. A blocked one is
+        # replaced by the category labels, as when the model gives no name.
+        payload = pending_action["payload"]
+        if await _guard_text(user, "chat", payload["name"], "") != payload["name"]:
+            payload = _validate_chat_action_payload("log_meal", {**payload, "name": ""})
+            pending_action = {**pending_action, "payload": payload,
+                              "summary": _build_action_summary("log_meal", payload)}
 
     stamp = now_utc().isoformat()
     await db.chat_messages.insert_one({"id": new_id(), "user_id": user["id"], "session_id": session_id,
