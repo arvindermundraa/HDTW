@@ -95,7 +95,7 @@ After `yarn start`, you can:
 ```bash
 cd backend
 source venv/bin/activate
-pytest -v --ignore=tests/backend_test.py
+python -m pytest -v --ignore=tests/backend_test.py
 ```
 
 `tests/backend_test.py` needs a running test server: see "Run Backend Tests" in `QUICK_START.md`.
